@@ -1,0 +1,14 @@
+{
+  "name": "multiplayer-wordle-webrtc",
+  "version": "1.0.0",
+  "description": "Serverless peer-to-peer Multiplayer Wordle powered by WebRTC DataChannels",
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/dev.js",
+    "start": "node scripts/dev.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

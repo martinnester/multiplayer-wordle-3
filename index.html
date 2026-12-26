@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Wordle P2P — Serverless WebRTC Multiplayer</title>
+  <meta name="description" content="Play Multiplayer Wordle directly peer-to-peer over WebRTC with zero backend servers." />
+  <link rel="icon" type="image/svg+xml" href="assets/icon.svg" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-tiles" aria-hidden="true">
+          <span class="mini-logo correct">W</span>
+          <span class="mini-logo present">P</span>
+          <span class="mini-logo correct">2</span>
+          <span class="mini-logo absent">P</span>
+        </div>
+        <div class="brand-text">
+          <h1>WORDLE P2P</h1>
+          <span class="subtitle">WebRTC · No Server</span>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <span id="conn-badge" class="badge badge-idle">Lobby</span>
+        <button id="btn-contrast" class="icon-btn" title="Toggle high-contrast colors" aria-label="Toggle high-contrast colors">
+          ◐
+        </button>
+        <button id="btn-help" class="icon-btn" title="How it works" aria-label="How it works">
+          ?
+        </button>
+        <button id="btn-leave" class="btn btn-ghost btn-sm hidden">Leave</button>
+      </div>
+    </header>
+
+    <!-- Toast Notifications -->
+    <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+    <!-- Floating Reaction Overlay -->
+    <div id="reaction-float" class="reaction-float" aria-hidden="true"></div>
+
+    <!-- LOBBY VIEW -->
+    <main id="view-lobby" class="lobby-view">
+      <section class="card hero-card">
+        <h2>Play Wordle head-to-head — 100% peer-to-peer</h2>
+        <p class="muted">
+          Connect directly with a friend using WebRTC DataChannels. No accounts, no game server, no database — just copy a short invite code or link.
+        </p>
+
+        <div class="field-row">
+          <label for="player-name" class="field-label">Your Name</label>
+          <input id="player-name" type="text" maxlength="16" placeholder="Player" autocomplete="off" />
+        </div>
+
+        <!-- Local same-browser tab discovery banner -->
+        <div id="local-host-banner" class="local-banner hidden">
+          <div>
+            <strong>Local host detected</strong>
+            <span id="local-host-label" class="muted"></span>
+          </div>
+          <button id="btn-local-pair" class="btn btn-accent btn-sm">Quick Pair (WebRTC)</button>
+        </div>
+
+        <div class="mode-tabs" role="tablist">
+          <button class="tab-btn active" data-tab="host" role="tab" aria-selected="true">Create Room</button>
+          <button class="tab-btn" data-tab="join" role="tab" aria-selected="false">Join Room</button>
+          <button class="tab-btn" data-tab="solo" role="tab" aria-selected="false">Solo Practice</button>
+        </div>
+
+        <!-- HOST PANEL -->
+        <div id="tab-host" class="tab-panel">
+          <div class="options-grid">
+            <div class="option-group">
+              <span class="field-label">Game Mode</span>
+              <div class="segmented" id="host-mode-select">
+                <button type="button" class="seg-btn active" data-mode="race">Race (Same Word)</button>
+                <button type="button" class="seg-btn" data-mode="duel">Duel (Pick Words)</button>
+              </div>
+            </div>
+            <label class="checkbox-row">
+              <input type="checkbox" id="opt-any-word" />
+              <span>Allow any 5-letter word (relaxed dictionary)</span>
+            </label>
+          </div>
+
+          <div class="step-box">
+            <div class="step-header">
+              <span class="step-num">1</span>
+              <span>Create your WebRTC invite</span>
+            </div>
+            <button id="btn-create-offer" class="btn btn-primary btn-full">Generate Invite Code</button>
+
+            <div id="host-offer-section" class="signal-output hidden">
+              <textarea id="host-offer-code" readonly rows="3" spellcheck="false" aria-label="Host invite code"></textarea>
+              <div class="btn-row">
+                <button id="btn-copy-offer" class="btn btn-secondary">Copy Code</button>
+                <button id="btn-copy-link" class="btn btn-accent">Copy Invite Link</button>
+              </div>
+              <p class="hint">Send the code or link to your friend, then paste their reply code below.</p>
+            </div>
+          </div>
+
+          <div id="host-answer-section" class="step-box hidden">
+            <div class="step-header">
+              <span class="step-num">2</span>
+              <span>Paste friend's reply code</span>
+            </div>
+            <textarea id="host-answer-input" rows="3" placeholder="Paste MWA1.... code here" spellcheck="false"></textarea>
+            <button id="btn-accept-answer" class="btn btn-primary btn-full">Connect &amp; Start</button>
+          </div>
+        </div>
+
+        <!-- JOIN PANEL -->
+        <div id="tab-join" class="tab-panel hidden">
+          <div class="step-box">
+            <div class="step-header">
+              <span class="step-num">1</span>
+              <span>Paste host's invite code or link</span>
+            </div>
+            <textarea id="guest-offer-input" rows="3" placeholder="Paste MWO1.... code or invite URL here" spellcheck="false"></textarea>
+            <button id="btn-create-answer" class="btn btn-primary btn-full">Generate Reply Code</button>
+          </div>
+
+          <div id="guest-answer-section" class="step-box hidden">
+            <div class="step-header">
+              <span class="step-num">2</span>
+              <span>Send this reply code back to host</span>
+            </div>
+            <textarea id="guest-answer-code" readonly rows="3" spellcheck="false" aria-label="Guest reply code"></textarea>
+            <div class="btn-row">
+              <button id="btn-copy-answer" class="btn btn-accent btn-full">Copy Reply Code</button>
+            </div>
+            <p class="hint pulse-text">Waiting for host to paste your reply code... Game will start automatically.</p>
+          </div>
+        </div>
+
+        <!-- SOLO PANEL -->
+        <div id="tab-solo" class="tab-panel hidden">
+          <p class="muted">Warm up with classic single-player Wordle offline in your browser.</p>
+          <button id="btn-start-solo" class="btn btn-primary btn-full">Play Solo Wordle</button>
+        </div>
+      </section>
+    </main>
+
+    <!-- GAME VIEW -->
+    <main id="view-game" class="game-view hidden">
+      <!-- Score & Match Bar -->
+      <section class="match-bar">
+        <div class="player-pill me">
+          <span class="dot"></span>
+          <span id="me-name-label" class="p-name">You</span>
+          <span id="me-score" class="p-score">0</span>
+        </div>
+
+        <div class="match-center">
+          <span id="mode-pill" class="mode-pill">RACE</span>
+          <span id="round-timer" class="timer">0:00</span>
+        </div>
+
+        <div class="player-pill opp" id="opp-pill">
+          <span id="opp-score" class="p-score">0</span>
+          <span id="opp-name-label" class="p-name">Opponent</span>
+          <span class="dot"></span>
+        </div>
+      </section>
+
+      <!-- Duel Secret Word Picker (visible only during Duel setup) -->
+      <section id="duel-picker" class="card duel-card hidden">
+        <h3>Duel Mode: Pick a Secret Word</h3>
+        <p class="muted">Choose a 5-letter word for <strong id="duel-opp-name">your opponent</strong> to guess.</p>
+        <form id="duel-form" class="duel-form">
+          <input id="duel-word-input" type="text" maxlength="5" minlength="5" placeholder="E.g. CRANE" autocomplete="off" spellcheck="false" required />
+          <button type="submit" id="btn-duel-lock" class="btn btn-primary">Lock In Word</button>
+          <button type="button" id="btn-duel-random" class="btn btn-secondary">Random</button>
+        </form>
+        <p id="duel-status" class="hint"></p>
+      </section>
+
+      <!-- Boards Arena -->
+      <section id="arena" class="arena">
+        <div class="board-column">
+          <div id="my-board" class="board" aria-label="Your Wordle board"></div>
+        </div>
+
+        <aside id="opp-panel" class="opp-panel">
+          <div class="opp-header">
+            <span id="opp-board-title" class="opp-title">Opponent</span>
+            <span id="opp-status-text" class="opp-status">Playing...</span>
+          </div>
+          <div id="opp-board" class="mini-board" aria-label="Opponent progress board"></div>
+          <div class="reactions-bar" aria-label="Quick reactions">
+            <button type="button" class="react-btn" data-emoji="🔥" title="Fire">🔥</button>
+            <button type="button" class="react-btn" data-emoji="👏" title="Clap">👏</button>
+            <button type="button" class="react-btn" data-emoji="😱" title="Whoa">😱</button>
+            <button type="button" class="react-btn" data-emoji="😂" title="Haha">😂</button>
+            <button type="button" class="react-btn" data-emoji="🤝" title="GG">🤝</button>
+          </div>
+        </aside>
+      </section>
+
+      <!-- Round Summary Banner -->
+      <section id="round-summary" class="card summary-card hidden">
+        <div class="summary-top">
+          <h3 id="summary-headline">You Win!</h3>
+          <p id="summary-reason" class="muted"></p>
+        </div>
+        <div id="summary-answers" class="summary-answers"></div>
+        <div class="summary-actions">
+          <button id="btn-share-result" class="btn btn-secondary">Copy Result Grid</button>
+          <button id="btn-rematch" class="btn btn-primary">Play Again</button>
+        </div>
+        <p id="rematch-status" class="hint"></p>
+      </section>
+
+      <!-- On-Screen Keyboard -->
+      <section id="keyboard" class="keyboard" aria-label="Keyboard"></section>
+    </main>
+
+    <!-- Help Modal -->
+    <div id="help-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="help-title">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h3 id="help-title">How Wordle P2P Works</h3>
+          <button id="btn-close-help" class="icon-btn" aria-label="Close">✕</button>
+        </div>
+        <div class="modal-body">
+          <p><strong>Classic Wordle rules:</strong> Guess the 5-letter word in 6 tries.</p>
+          <ul class="help-list">
+            <li><span class="swatch correct"></span> <strong>Green</strong> — Right letter, right spot.</li>
+            <li><span class="swatch present"></span> <strong>Yellow</strong> — Letter is in the word, wrong spot.</li>
+            <li><span class="swatch absent"></span> <strong>Gray</strong> — Letter is not in the word.</li>
+          </ul>
+          <p><strong>Serverless WebRTC Multiplayer:</strong></p>
+          <ol class="help-list ordered">
+            <li>Host clicks <em>Generate Invite Code</em> and shares the code or link.</li>
+            <li>Guest pastes it, generates a <em>Reply Code</em>, and sends it back.</li>
+            <li>Host pastes the reply code — your browsers connect directly peer-to-peer!</li>
+          </ol>
+          <p class="muted">
+            In <strong>Race Mode</strong>, both players solve the same secret word simultaneously while seeing each other's color progress live. Fewer guesses wins (tiebreaker: faster time).
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="src/app.js"></script>
+</body>
+</html>
